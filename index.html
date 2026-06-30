@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ouvrir dans Instagram Lite</title>
+    <title>Ouvrir dans Facebook Lite</title>
     <style>
+        /* styles identiques à avant */
         * { box-sizing: border-box; margin: 0; }
         body {
-            font-family: system-ui, -apple-system, sans-serif;
+            font-family: system-ui, sans-serif;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -24,15 +25,8 @@
             max-width: 420px;
             width: 100%;
         }
-        h2 {
-            margin-bottom: 0.5rem;
-            color: #1a1a1a;
-        }
-        p {
-            color: #555;
-            margin-bottom: 1.5rem;
-            font-size: 0.95rem;
-        }
+        h2 { margin-bottom: 0.5rem; color: #1a1a1a; }
+        p { color: #555; margin-bottom: 1.5rem; font-size: 0.95rem; }
         .btn {
             background: #1877f2;
             color: white;
@@ -46,10 +40,7 @@
             width: 100%;
         }
         .btn:hover { background: #166fe5; }
-        .btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
         #status {
             margin-top: 1.2rem;
             font-size: 0.9rem;
@@ -75,7 +66,7 @@
 <body>
     <div class="card">
         <h2>📱 Post Facebook</h2>
-        <p>Cliquez pour ouvrir le lien dans <strong>Instagram Lite</strong>.</p>
+        <p>Cliquez pour ouvrir le lien dans <strong>Facebook Lite</strong>.</p>
         <button class="btn" id="openBtn">Voir le post</button>
         <div id="status">Chargement du lien…</div>
     </div>
@@ -110,32 +101,57 @@
                 }
             }
 
-            // Tente d'ouvrir avec intent vers Instagram Lite
-            function openInInstagramLite(url) {
-                // Construction de l'intent
-                const encodedUrl = encodeURIComponent(url);
+            // Ouvre dans Facebook Lite avec plusieurs tentatives
+            function openInFacebookLite(url) {
+                // Méthode 1 : intent avec package com.facebook.lite
                 const intentUrl = 'intent://' + url.replace(/^https?:\/\//, '') +
-                                  '#Intent;package=com.instagram.lite;scheme=https;end;';
+                                  '#Intent;package=com.facebook.lite;scheme=https;end;';
 
+                // Méthode 2 (fallback) : schéma fb:// propre à Facebook
+                const fbSchemeUrl = 'fb://facewebmodal/f?href=' + encodeURIComponent(url);
+
+                let opened = false;
+
+                // Tentative 1 : intent
                 try {
-                    window.location.href = intentUrl;
-                    STATUS.textContent = '⏳ Tentative d’ouverture…';
-                    STATUS.className = '';
-                } catch (err) {
-                    STATUS.textContent = '❌ Impossible d’ouvrir l’intent.';
-                    STATUS.className = 'error';
-                    return;
+                    // Utilisation de window.open avec _system pour forcer l'ouverture externe
+                    window.open(intentUrl, '_system');
+                    opened = true;
+                } catch (e) {
+                    // Silencieux
                 }
 
-                // Détection d'échec (app non installée)
-                let timeout = setTimeout(() => {
-                    STATUS.textContent = '❌ Instagram Lite n’est pas installé.';
-                    STATUS.className = 'error';
-                }, 800);
+                // Tentative 2 : si le premier échoue, essayer le schéma fb://
+                if (!opened) {
+                    try {
+                        window.open(fbSchemeUrl, '_system');
+                        opened = true;
+                    } catch (e) {}
+                }
 
-                // Annule le timeout si l'app s'ouvre (page cache)
+                // Tentative 3 : fallback classique (location.href)
+                if (!opened) {
+                    try {
+                        window.location.href = intentUrl;
+                        opened = true;
+                    } catch (e) {}
+                }
+
+                // Gestion de l'échec (app non installée)
+                let timeout = setTimeout(() => {
+                    if (!opened) {
+                        STATUS.textContent = '❌ Facebook Lite n’est pas installé.';
+                        STATUS.className = 'error';
+                    }
+                }, 1000);
+
+                // Si la page se cache, annuler le timeout (succès)
                 window.addEventListener('pagehide', function() {
                     clearTimeout(timeout);
+                    if (!opened) {
+                        STATUS.textContent = '✅ Ouverture réussie !';
+                        STATUS.className = 'success';
+                    }
                 }, { once: true });
             }
 
@@ -146,7 +162,7 @@
                     STATUS.className = 'error';
                     return;
                 }
-                openInInstagramLite(fbUrl);
+                openInFacebookLite(fbUrl);
             });
 
             // Initialisation
