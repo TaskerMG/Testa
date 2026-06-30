@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ouvrir dans Instagram Lite</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #f0f2f5;
+            padding: 1rem;
+        }
+        .card {
+            background: white;
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+            text-align: center;
+            max-width: 420px;
+            width: 100%;
+        }
+        h2 {
+            margin-bottom: 0.5rem;
+            color: #1a1a1a;
+        }
+        p {
+            color: #555;
+            margin-bottom: 1.5rem;
+            font-size: 0.95rem;
+        }
+        .btn {
+            background: #1877f2;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+        .btn:hover { background: #166fe5; }
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-top: 1.2rem;
+            font-size: 0.9rem;
+            min-height: 1.5em;
+            color: #888;
+        }
+        .error { color: #d32f2f; }
+        .success { color: #2e7d32; }
+        .loading {
+            display: inline-block;
+            width: 1.2em;
+            height: 1.2em;
+            border: 3px solid #ddd;
+            border-top-color: #1877f2;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>📱 Post Facebook</h2>
+        <p>Cliquez pour ouvrir le lien dans <strong>Instagram Lite</strong>.</p>
+        <button class="btn" id="openBtn">Voir le post</button>
+        <div id="status">Chargement du lien…</div>
+    </div>
+
+    <script>
+        (function() {
+            // ============================================================
+            // 🔧 REMPLACEZ cette URL par celle de votre backend
+            // ============================================================
+            const API_BASE_URL = "https://tunnel-halifax-loving-muze.trycloudflare.com";   // ← MODIFIEZ ICI
+            // ============================================================
+
+            const BTN = document.getElementById('openBtn');
+            const STATUS = document.getElementById('status');
+            let fbUrl = null;
+
+            // Récupère le lien depuis l'API
+            async function fetchLink() {
+                try {
+                    STATUS.innerHTML = '<span class="loading"></span> Récupération…';
+                    const res = await fetch(`${API_BASE_URL}/api/link`);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    fbUrl = data.url;
+                    STATUS.textContent = '✅ Lien prêt – cliquez sur le bouton.';
+                    STATUS.className = 'success';
+                    BTN.disabled = false;
+                } catch (err) {
+                    STATUS.textContent = `❌ Erreur : ${err.message}`;
+                    STATUS.className = 'error';
+                    BTN.disabled = true;
+                }
+            }
+
+            // Tente d'ouvrir avec intent vers Instagram Lite
+            function openInInstagramLite(url) {
+                // Construction de l'intent
+                const encodedUrl = encodeURIComponent(url);
+                const intentUrl = 'intent://' + url.replace(/^https?:\/\//, '') +
+                                  '#Intent;package=com.instagram.lite;scheme=https;end;';
+
+                try {
+                    window.location.href = intentUrl;
+                    STATUS.textContent = '⏳ Tentative d’ouverture…';
+                    STATUS.className = '';
+                } catch (err) {
+                    STATUS.textContent = '❌ Impossible d’ouvrir l’intent.';
+                    STATUS.className = 'error';
+                    return;
+                }
+
+                // Détection d'échec (app non installée)
+                let timeout = setTimeout(() => {
+                    STATUS.textContent = '❌ Instagram Lite n’est pas installé.';
+                    STATUS.className = 'error';
+                }, 800);
+
+                // Annule le timeout si l'app s'ouvre (page cache)
+                window.addEventListener('pagehide', function() {
+                    clearTimeout(timeout);
+                }, { once: true });
+            }
+
+            // Gestion du clic
+            BTN.addEventListener('click', function() {
+                if (!fbUrl) {
+                    STATUS.textContent = '⚠️ Lien non chargé, réessayez.';
+                    STATUS.className = 'error';
+                    return;
+                }
+                openInInstagramLite(fbUrl);
+            });
+
+            // Initialisation
+            fetchLink();
+        })();
+    </script>
+</body>
+</html>
