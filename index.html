@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ouvrir dans Facebook Lite</title>
     <style>
-        /* styles identiques à avant */
         * { box-sizing: border-box; margin: 0; }
         body {
-            font-family: system-ui, sans-serif;
+            font-family: system-ui, -apple-system, sans-serif;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -76,14 +75,15 @@
             // ============================================================
             // 🔧 REMPLACEZ cette URL par celle de votre backend
             // ============================================================
-            const API_BASE_URL = "https://tunnel-halifax-loving-muze.trycloudflare.com";   // ← MODIFIEZ ICI
+            const API_BASE_URL = "https://tunnel-halifax-loving-muze.trycloudflare.com"; // ← MODIFIEZ ICI
             // ============================================================
 
             const BTN = document.getElementById('openBtn');
             const STATUS = document.getElementById('status');
             let fbUrl = null;
+            let openSuccess = false;
 
-            // Récupère le lien depuis l'API
+            // Récupération du lien via l'API
             async function fetchLink() {
                 try {
                     STATUS.innerHTML = '<span class="loading"></span> Récupération…';
@@ -101,58 +101,59 @@
                 }
             }
 
-            // Ouvre dans Facebook Lite avec plusieurs tentatives
+            // Fonction d'ouverture robuste
             function openInFacebookLite(url) {
-                // Méthode 1 : intent avec package com.facebook.lite
+                // 1. Tentative avec le schéma "fb://" (le plus fiable pour Facebook)
+                const fbScheme = 'fb://facewebmodal/f?href=' + encodeURIComponent(url);
+
+                // 2. Tentative avec l'intent Android (package)
                 const intentUrl = 'intent://' + url.replace(/^https?:\/\//, '') +
                                   '#Intent;package=com.facebook.lite;scheme=https;end;';
 
-                // Méthode 2 (fallback) : schéma fb:// propre à Facebook
-                const fbSchemeUrl = 'fb://facewebmodal/f?href=' + encodeURIComponent(url);
+                // 3. Tentative de fallback vers le site web (mais on va l'éviter)
+                //    On ne l'utilisera qu'en dernier recours, mais le client ne veut pas.
 
                 let opened = false;
 
-                // Tentative 1 : intent
-                try {
-                    // Utilisation de window.open avec _system pour forcer l'ouverture externe
-                    window.open(intentUrl, '_system');
-                    opened = true;
-                } catch (e) {
-                    // Silencieux
-                }
+                // Détection de la perte de focus (indique que l'app s'ouvre)
+                const onBlur = () => {
+                    openSuccess = true;
+                    STATUS.textContent = '✅ Ouverture réussie !';
+                    STATUS.className = 'success';
+                    window.removeEventListener('blur', onBlur);
+                };
+                window.addEventListener('blur', onBlur);
 
-                // Tentative 2 : si le premier échoue, essayer le schéma fb://
+                // Tentative 1 : schéma fb://
+                try {
+                    const w = window.open(fbScheme, '_system');
+                    if (w) opened = true;
+                } catch (e) {}
+
                 if (!opened) {
+                    // Tentative 2 : intent
                     try {
-                        window.open(fbSchemeUrl, '_system');
-                        opened = true;
+                        const w = window.open(intentUrl, '_system');
+                        if (w) opened = true;
                     } catch (e) {}
                 }
 
-                // Tentative 3 : fallback classique (location.href)
                 if (!opened) {
+                    // Tentative 3 : location.href (dernier recours)
                     try {
                         window.location.href = intentUrl;
                         opened = true;
                     } catch (e) {}
                 }
 
-                // Gestion de l'échec (app non installée)
-                let timeout = setTimeout(() => {
-                    if (!opened) {
-                        STATUS.textContent = '❌ Facebook Lite n’est pas installé.';
+                // Gestion du timeout : si après 2 secondes l'app ne s'est pas ouverte,
+                // on considère que c'est un échec (sauf si on a détecté le blur)
+                setTimeout(() => {
+                    if (!openSuccess) {
+                        STATUS.textContent = '❌ Facebook Lite n’est pas installé ou n’a pas pu être ouvert.';
                         STATUS.className = 'error';
                     }
-                }, 1000);
-
-                // Si la page se cache, annuler le timeout (succès)
-                window.addEventListener('pagehide', function() {
-                    clearTimeout(timeout);
-                    if (!opened) {
-                        STATUS.textContent = '✅ Ouverture réussie !';
-                        STATUS.className = 'success';
-                    }
-                }, { once: true });
+                }, 2500);
             }
 
             // Gestion du clic
@@ -162,6 +163,7 @@
                     STATUS.className = 'error';
                     return;
                 }
+                openSuccess = false; // reset
                 openInFacebookLite(fbUrl);
             });
 
