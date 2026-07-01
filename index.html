@@ -81,7 +81,6 @@
             const BTN = document.getElementById('openBtn');
             const STATUS = document.getElementById('status');
             let fbUrl = null;
-            let openSuccess = false;
 
             // Récupération du lien via l'API
             async function fetchLink() {
@@ -101,59 +100,34 @@
                 }
             }
 
-            // Fonction d'ouverture robuste
+            // Fonction pour ouvrir avec le schéma fb://
             function openInFacebookLite(url) {
-                // 1. Tentative avec le schéma "fb://" (le plus fiable pour Facebook)
+                // Schéma fb:// facewebmodal (le plus fiable)
                 const fbScheme = 'fb://facewebmodal/f?href=' + encodeURIComponent(url);
 
-                // 2. Tentative avec l'intent Android (package)
-                const intentUrl = 'intent://' + url.replace(/^https?:\/\//, '') +
-                                  '#Intent;package=com.facebook.lite;scheme=https;end;';
+                // Tentative : ouvrir avec _system pour forcer l'utilisation de l'app
+                try {
+                    window.open(fbScheme, '_system');
+                    STATUS.textContent = '⏳ Ouverture…';
+                    STATUS.className = '';
+                } catch (e) {
+                    STATUS.textContent = '❌ Impossible d’ouvrir le lien.';
+                    STATUS.className = 'error';
+                    return;
+                }
 
-                // 3. Tentative de fallback vers le site web (mais on va l'éviter)
-                //    On ne l'utilisera qu'en dernier recours, mais le client ne veut pas.
+                // Détection d'échec : si l'app ne s'ouvre pas dans les 2 secondes
+                let timeout = setTimeout(() => {
+                    STATUS.textContent = '❌ Facebook Lite n’est pas installé.';
+                    STATUS.className = 'error';
+                }, 2000);
 
-                let opened = false;
-
-                // Détection de la perte de focus (indique que l'app s'ouvre)
-                const onBlur = () => {
-                    openSuccess = true;
+                // Si la page perd le focus, l'app s'est ouverte avec succès
+                window.addEventListener('blur', function() {
+                    clearTimeout(timeout);
                     STATUS.textContent = '✅ Ouverture réussie !';
                     STATUS.className = 'success';
-                    window.removeEventListener('blur', onBlur);
-                };
-                window.addEventListener('blur', onBlur);
-
-                // Tentative 1 : schéma fb://
-                try {
-                    const w = window.open(fbScheme, '_system');
-                    if (w) opened = true;
-                } catch (e) {}
-
-                if (!opened) {
-                    // Tentative 2 : intent
-                    try {
-                        const w = window.open(intentUrl, '_system');
-                        if (w) opened = true;
-                    } catch (e) {}
-                }
-
-                if (!opened) {
-                    // Tentative 3 : location.href (dernier recours)
-                    try {
-                        window.location.href = intentUrl;
-                        opened = true;
-                    } catch (e) {}
-                }
-
-                // Gestion du timeout : si après 2 secondes l'app ne s'est pas ouverte,
-                // on considère que c'est un échec (sauf si on a détecté le blur)
-                setTimeout(() => {
-                    if (!openSuccess) {
-                        STATUS.textContent = '❌ Facebook Lite n’est pas installé ou n’a pas pu être ouvert.';
-                        STATUS.className = 'error';
-                    }
-                }, 2500);
+                }, { once: true });
             }
 
             // Gestion du clic
@@ -163,7 +137,6 @@
                     STATUS.className = 'error';
                     return;
                 }
-                openSuccess = false; // reset
                 openInFacebookLite(fbUrl);
             });
 
